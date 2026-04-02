@@ -78,7 +78,7 @@ static int skw_iface_show(struct seq_file *seq, void *data)
 		seq_printf(seq, "    state: \t%s\n"
 					"    connect width: %s\n",
 				skw_state_name(iface->sta.core.sm.state),
-				bss && bss->channel ? NL80211_BAND_2GHZ != bss->channel->band ? skw_width_name(bss->width) :
+				bss && bss->channel ? 0 != bss->channel->band ? skw_width_name(bss->width) :
 				skw_width_name(min(bss->width, bss->ht_cap_chwidth)) : "");
 		break;
 
@@ -434,13 +434,13 @@ static void skw_sta_work(struct work_struct *wk)
 
 	skw_wdev_lock(&iface->wdev);
 
-	skw_dbg("inst: %d, state: %s, retry: %d jiff: %d step_start: %d ctx_start: %d auth_start: %d redo:%d\n",
+	skw_dbg("inst: %d, state: %s, retry: %d jiff: %d step_start: %d ctx_start: %d auth_start: %d redo:%d not_first:%d\n",
 		core->sm.inst, skw_state_name(core->sm.state),
 		core->pending.retry, jiffies_to_msecs(jiffies),
 		jiffies_to_msecs(core->pending.step_start),
 		jiffies_to_msecs(core->pending.ctx_start),
 		jiffies_to_msecs(core->auth_start),
-		core->pending.redo);
+		core->pending.redo, iface->skw->startup_unconn_flag);
 
 	if (time_after(jiffies, core->auth_start + SKW_AUTH_TIMEOUT + SKW_ASSOC_TIMEOUT))
 		connect_failed = true;
@@ -466,7 +466,8 @@ static void skw_sta_work(struct work_struct *wk)
 		if (time_after(jiffies, core->pending.step_start + SKW_STEP_TIMEOUT)) {
 			if (++core->pending.retry >= SKW_MAX_AUTH_RETRY_NUM &&
 				iface->wdev.iftype == NL80211_IFTYPE_STATION &&
-				core->pending.auth_type == NL80211_AUTHTYPE_OPEN_SYSTEM) {
+				core->pending.auth_type == NL80211_AUTHTYPE_OPEN_SYSTEM &&
+				!iface->skw->startup_unconn_flag) {
 				if (time_after(jiffies, core->pending.ctx_start + core->pending.ctx_to) ||
 					core->pending.redo >= SKW_MAX_REAUTH_REDO_NUM) {
 					connect_failed = true;
@@ -483,32 +484,32 @@ static void skw_sta_work(struct work_struct *wk)
 						core->pending.redo++;
 
 						if (skw_msg_xmit_timeout(wiphy,
-							SKW_NDEV_ID(ndev),
-							SKW_CMD_AUTH,
-							core->pending.auth_cmd,
-							core->pending.auth_cmd_len,
-							NULL, 0, "SKW_CMD_AUTH",
-							msecs_to_jiffies(300), 0))
+									SKW_NDEV_ID(ndev),
+									SKW_CMD_AUTH,
+									core->pending.auth_cmd,
+									core->pending.auth_cmd_len,
+									NULL, 0, "SKW_CMD_AUTH",
+									msecs_to_jiffies(300), 0)) {
 							connect_failed = true;
-						else {
+						} else {
 							core->pending.retry = 0;
 							core->pending.step_start = jiffies;
 							skw_set_state(&iface->sta.core.sm, SKW_STATE_AUTHING);
 						}
 					}
 				}
-			} else if (core->pending.retry >= SKW_MAX_AUTH_RETRY_NUM)
+			} else if (core->pending.retry >= SKW_MAX_AUTH_RETRY_NUM) {
 				connect_failed = true;
-			else {
+			} else {
 				skw_set_state(&core->sm, SKW_STATE_AUTHING);
 
 				if (skw_msg_xmit_timeout(wiphy,
-					SKW_NDEV_ID(ndev),
-					SKW_CMD_AUTH,
-					core->pending.auth_cmd,
-					core->pending.auth_cmd_len,
-					NULL, 0, "SKW_CMD_AUTH",
-					msecs_to_jiffies(300), 0))
+							SKW_NDEV_ID(ndev),
+							SKW_CMD_AUTH,
+							core->pending.auth_cmd,
+							core->pending.auth_cmd_len,
+							NULL, 0, "SKW_CMD_AUTH",
+							msecs_to_jiffies(300), 0))
 					connect_failed = true;
 			}
 		}
@@ -532,7 +533,8 @@ static void skw_sta_work(struct work_struct *wk)
 		if (time_after(jiffies, core->pending.step_start + SKW_STEP_TIMEOUT)) {
 			if ((++core->pending.retry >= SKW_MAX_ASSOC_RETRY_NUM) &&
 				iface->wdev.iftype == NL80211_IFTYPE_STATION &&
-				core->pending.auth_type == NL80211_AUTHTYPE_OPEN_SYSTEM) {
+				core->pending.auth_type == NL80211_AUTHTYPE_OPEN_SYSTEM &&
+				!iface->skw->startup_unconn_flag) {
 				if (time_after(jiffies, core->pending.ctx_start + core->pending.ctx_to) ||
 					core->pending.redo >= SKW_MAX_REAUTH_REDO_NUM) {
 					connect_failed = true;
@@ -563,9 +565,9 @@ static void skw_sta_work(struct work_struct *wk)
 					}
 				}
 
-			} else if (core->pending.retry >= SKW_MAX_ASSOC_RETRY_NUM)
+			} else if (core->pending.retry >= SKW_MAX_ASSOC_RETRY_NUM) {
 				connect_failed = true;
-			 else {
+			} else {
 				skw_set_state(&core->sm, SKW_STATE_ASSOCING);
 
 				if (skw_msg_xmit_timeout(wiphy,
@@ -790,6 +792,8 @@ int skw_iface_setup(struct wiphy *wiphy, struct net_device *dev,
 	atomic_set(&iface->peer_map, 0);
 	atomic_set(&iface->actived_ctx, 0);
 
+	spin_lock_init(&iface->apf.lock);
+
 	INIT_LIST_HEAD(&iface->survey_list);
 
 	mutex_init(&iface->key_conf.lock);
@@ -823,7 +827,29 @@ int skw_iface_setup(struct wiphy *wiphy, struct net_device *dev,
 	if (ret) {
 		skw_err("open failed, iface: %d, iftype: %d, ret:%d\n",
 			id, iftype, ret);
+
 		goto iface_deinit;
+	}
+
+	switch (iftype) {
+	case NL80211_IFTYPE_STATION:
+		skw_config_set_mib(wiphy, id, &skw->config->mib.sta);
+		break;
+
+	case NL80211_IFTYPE_P2P_CLIENT:
+		skw_config_set_mib(wiphy, id, &skw->config->mib.gc);
+		break;
+
+	case NL80211_IFTYPE_AP:
+		skw_config_set_mib(wiphy, id, &skw->config->mib.sap);
+		break;
+
+	case NL80211_IFTYPE_P2P_GO:
+		skw_config_set_mib(wiphy, id, &skw->config->mib.go);
+		break;
+
+	default:
+		break;
 	}
 
 	spin_lock_bh(&skw->vif.lock);
@@ -876,6 +902,11 @@ int skw_iface_teardown(struct wiphy *wiphy, struct skw_iface *iface)
 	struct skw_core *skw = wiphy_priv(wiphy);
 
 	skw_dbg("iface id: %d\n", iface->id);
+
+	spin_lock_bh(&iface->apf.lock);
+	if (iface->apf.apf_buff)
+		SKW_KFREE(iface->apf.apf_buff);
+	spin_unlock_bh(&iface->apf.lock);
 
 	skw_scan_done(skw, iface, true);
 	skw_purge_survey_data(iface);
@@ -1075,6 +1106,8 @@ void skw_peer_free(struct skw_peer *peer)
 
 	skw_purge_key_conf(&peer->ptk_conf);
 	skw_purge_key_conf(&peer->gtk_conf);
+
+	synchronize_rcu();
 
 	entry = skw_ctx_entry(peer);
 

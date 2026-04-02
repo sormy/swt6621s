@@ -341,5 +341,39 @@ struct skw_tlv_set_normal_scan_with_acs {
 	u8 en;
 } __packed;
 
+//TLV 167
+struct skw_tlv_set_tid_tx_life_time {
+	u16 be_tx_life_time;
+	u16 bk_tx_life_time;
+	u16 vi_tx_life_time;
+	u16 vo_tx_life_time;
+} __packed;
+
 const void *skw_iw_handlers(void);
+
+#ifdef CONFIG_WEXT_PRIV
+u8 skw_wow_filter_remap_idx(u8 map_count);
+void skw_tx_dump_tcp_data(struct skw_iface *iface, struct sk_buff *skb);
+void skw_rx_dump_tcp_data(struct skw_iface *iface, struct sk_buff *skb);
+u32 skw_fill_tcpalive_offload_info(struct wiphy *wiphy, u8 *tcp_off);
+#else
+static inline u8 skw_wow_filter_remap_idx(u8 map_count)
+{
+	return 0;
+}
+
+static inline void skw_tx_dump_tcp_data(struct skw_iface *iface, struct sk_buff *skb)
+{
+}
+
+static inline void skw_rx_dump_tcp_data(struct skw_iface *iface, struct sk_buff *skb)
+{
+}
+
+static inline u32 skw_fill_tcpalive_offload_info(struct wiphy *wiphy, u8 *tcp_off)
+{
+	return 0;
+}
+#endif
+
 #endif

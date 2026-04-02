@@ -2,6 +2,7 @@
 obj-$(CONFIG_WLAN_VENDOR_SWT6621S) += swt6621s_wifi.o
 
 swt6621s_wifi-objs += skw_core.o
+swt6621s_wifi-objs += skw_core_dbg.o
 swt6621s_wifi-objs += skw_iface.o
 swt6621s_wifi-objs += skw_cfg80211.o
 swt6621s_wifi-objs += skw_msg.o
@@ -21,6 +22,7 @@ swt6621s_wifi-objs += skw_recovery.o
 swt6621s_wifi-objs += skw_vendor.o
 swt6621s_wifi-objs += trace.o
 swt6621s_wifi-objs += skw_db.o
+swt6621s_wifi-objs += skw_apf_interpreter.o
 
 # swt6621s_wifi-$(CONFIG_SWT6621S_CALIB_DPD) += skw_calib.o
 # swt6621s_wifi-$(CONFIG_SWT6621S_EDMA) += skw_edma.o
@@ -30,7 +32,6 @@ swt6621s_wifi-$(CONFIG_SWT6621S_TDLS) += skw_tdls.o
 ccflags-y += -DCONFIG_SWT6621S_STA_SME_EXT
 ccflags-y += -DCONFIG_SWT6621S_SAP_SME_EXT
 ccflags-y += -DCONFIG_SWT6621S_SCAN_RANDOM_MAC
-ccflags-y += -DCONFIG_SWT6621S_TX_WORKQUEUE
 ccflags-y += -DCONFIG_SWT6621S_HIGH_PRIORITY
 ccflags-y += -DCONFIG_SWT6621S_CALIB_APPEND_BUS_ID
 ccflags-y += -DCONFIG_SWT6621S_CALIB_APPEND_MODULE_ID

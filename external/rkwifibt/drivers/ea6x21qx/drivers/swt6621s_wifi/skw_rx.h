@@ -37,6 +37,8 @@
 #define SKW_PCIE_RX_DESC_HDR_OFFSET       44
 #define SKW_PCIE_RX_DESC_MSDU_OFFSET      8
 
+#define CalRssiVal(RssiInit) (RssiInit & BIT(10) ? ((s16)((u16)(RssiInit>>3) | 0xFF00)) : ((s16)(RssiInit>>3)))
+
 #ifndef ETH_P_80211_RAW
 #define ETH_P_80211_RAW (ETH_P_ECONET + 1)
 #endif
@@ -248,6 +250,8 @@ struct skw_sniffer_desc {
 struct skw_radiotap_desc {
 	struct ieee80211_radiotap_header radiotap_hdr;
 	u8 radiotap_flag;
+	s16 rt_antenna_signal;
+	u8 rt_antenna;
 } __packed;
 
 static inline void skw_snap_unmatch_handler(struct sk_buff *skb)

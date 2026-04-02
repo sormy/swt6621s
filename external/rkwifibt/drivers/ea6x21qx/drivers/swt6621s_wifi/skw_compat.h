@@ -24,6 +24,7 @@
 #include <linux/proc_fs.h>
 #include <linux/rtc.h>
 #include <linux/etherdevice.h>
+#include <linux/firmware.h>
 
 /* EID block */
 #define SKW_WLAN_EID_EXT_HE_CAPABILITY                            35
@@ -182,7 +183,7 @@ skw_compat_scan_done(struct cfg80211_scan_request *req, bool aborted)
 #endif
 }
 
-static inline void skw_compat_disconnected(struct net_device *ndev, u16 reason,
+static inline void skw_compat_disconnected(struct net_device *dev, u16 reason,
 #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 16, 0)
 				   u8 *ie,
 #else
@@ -192,9 +193,9 @@ static inline void skw_compat_disconnected(struct net_device *ndev, u16 reason,
 				   bool locally_generated, gfp_t gfp)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
-	cfg80211_disconnected(ndev, reason, ie, ie_len, locally_generated, gfp);
+	cfg80211_disconnected(dev, reason, ie, ie_len, locally_generated, gfp);
 #else
-	cfg80211_disconnected(ndev, reason, ie, ie_len, gfp);
+	cfg80211_disconnected(dev, reason, ie, ie_len, gfp);
 #endif
 }
 
@@ -369,7 +370,20 @@ static inline void skw_compat_rx_assoc_resp(struct net_device *dev,
 			struct cfg80211_bss *bss, const u8 *buf, size_t len,
 			int uapsd, const u8 *req_ies, size_t req_ies_len)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 74)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	struct cfg80211_rx_assoc_resp_data  assoc_resp = {
+		.buf = buf,
+		.len = len,
+		.req_ies = req_ies,
+		.req_ies_len = req_ies_len,
+		.ap_mld_addr = NULL,
+		.links[0] = {
+			.bss = bss,
+		},
+	};
+
+	cfg80211_rx_assoc_resp(dev, &assoc_resp);
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 74)
 	struct cfg80211_rx_assoc_resp assoc_resp = {
 		.buf = buf,
 		.len = len,
@@ -464,8 +478,10 @@ static inline void skw_compat_cfg80211_roamed(struct net_device *dev,
 static inline void skw_ch_switch_started_notify(struct net_device *dev,
 		struct cfg80211_chan_def *chandef, u8 count,  bool quiet)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 74)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
 	cfg80211_ch_switch_started_notify(dev, chandef, 0, count, quiet);
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 74)
+	cfg80211_ch_switch_started_notify(dev, chandef, 0, count, quiet, 0);
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 35)
 	cfg80211_ch_switch_started_notify(dev, chandef, count, quiet);
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(3, 19, 0)
@@ -477,8 +493,10 @@ static inline void skw_ch_switch_started_notify(struct net_device *dev,
 static inline void skw_ch_switch_notify(struct net_device *dev,
 		struct cfg80211_chan_def *chandef)
 {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 74)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
 	cfg80211_ch_switch_notify(dev, chandef, 0);
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 74)
+	cfg80211_ch_switch_notify(dev, chandef, 0, 0);
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 41)
 	cfg80211_ch_switch_notify(dev, chandef, 0);
 #else
@@ -641,18 +659,45 @@ static inline int skw_compat_cfg80211_chandef_dfs_required(struct wiphy *wiphy,
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0)
 	return cfg80211_chandef_dfs_required(wiphy, chandef, iftype);
-#else
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(3, 13, 0)
 	return cfg80211_chandef_dfs_required(wiphy, chandef);
+#else
+	return 0;
+#endif
+}
+
+static inline int skw_compat_request_firmware(const struct firmware **fw,
+			    const char *name, struct device *dev)
+{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 13, 0)
+	return request_firmware_direct(fw, name, dev);
+#else
+	return request_firmware(fw, name, dev);
 #endif
 }
 
 static inline void skw_compat_netif_napi_add_weight(struct net_device *dev,
-		 struct napi_struct *napi, int (*poll)(struct napi_struct *, int), int weight)
+				struct napi_struct *napi,
+				int (*poll)(struct napi_struct *, int), int weight)
 {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0)
 	netif_napi_add_weight(dev, napi, poll, weight);
 #else
 	netif_napi_add(dev, napi, poll, weight);
+#endif
+}
+
+static inline void skw_compat_cfg80211_cac_event(struct net_device *ndev,
+				const struct cfg80211_chan_def *chandef,
+				enum nl80211_radar_event event, gfp_t gfp,
+				unsigned int link_id)
+{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+	cfg80211_cac_event(ndev, chandef, event, gfp, link_id);
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
+	cfg80211_cac_event(ndev, chandef, event, gfp);
+#else
+	cfg80211_cac_event(ndev, event, gfp);
 #endif
 }
 

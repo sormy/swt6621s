@@ -128,7 +128,7 @@ int skw_dfs_add_pulse(struct wiphy *wiphy, struct net_device *dev,
 			struct skw_pulse_info *pulse);
 
 int skw_dfs_start_cac(struct wiphy *wiphy, struct net_device *dev);
-int skw_dfs_stop_cac(struct wiphy *wiphy, struct net_device *ndev);
+int skw_dfs_stop_cac(struct wiphy *wiphy, struct net_device *dev);
 int skw_dfs_start_monitor(struct wiphy *wiphy, struct net_device *dev);
 int skw_dfs_stop_monitor(struct wiphy *wiphy, struct net_device *dev);
 int skw_dfs_init(struct wiphy *wiphy, struct net_device *dev);
@@ -151,7 +151,7 @@ static inline int skw_dfs_start_cac(struct wiphy *wiphy, struct net_device *dev)
 	return -ENOTSUPP;
 }
 
-static inline int skw_dfs_stop_cac(struct wiphy *wiphy, struct net_device *ndev)
+static inline int skw_dfs_stop_cac(struct wiphy *wiphy, struct net_device *dev)
 {
 	return 0;
 }
