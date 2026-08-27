@@ -857,7 +857,7 @@ static int skw_sdio_suspend(struct device *dev)
 	skw_sdio_dbg("[%s]enter\n", __func__);
 
 	if (skw_sdio->cp_state != 0)
-		return -EBUSY;
+		skw_sdio_warn("cp_state=%d, suspend anyway\n", skw_sdio->cp_state);
 
 	skw_sdio_set_suspend_indication();
 

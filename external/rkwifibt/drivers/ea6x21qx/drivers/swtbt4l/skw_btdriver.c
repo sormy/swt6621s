@@ -951,7 +951,13 @@ int btseekwave_plt_event_notifier(struct notifier_block *nb, unsigned long actio
         break;
         case DEVICE_BLOCKED_EVENT:
         {
-
+            /* CP abnormal (e.g. after suspend/resume): reject host data and
+             * let BSPREADY re-init HCI. Without this, btseekwave_plt_event_notifier
+             * gets action:3 (BLOCKED) first, cmd_reject stays 0, and the BSPREADY
+             * recovery path below is skipped -> hci0 HCI commands timeout forever.
+             */
+            if (skw_data)
+                atomic_set(&cmd_reject, 1);
         }
         break;
         default:
