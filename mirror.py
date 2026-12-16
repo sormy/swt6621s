@@ -45,9 +45,10 @@ class SdkCommit:
 
 
 def run(*args: str, cwd: Path | None = None, env: dict[str, str] | None = None) -> str:
-    return subprocess.run(
-        args, cwd=cwd, env=env, check=True, capture_output=True, text=True
-    ).stdout.strip()
+    done = subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(f"{' '.join(args)} failed:\n{done.stderr.strip()}")
+    return done.stdout.strip()
 
 
 def newest_release(names: list[str]) -> str | None:
