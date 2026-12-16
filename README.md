@@ -2,7 +2,7 @@
 
 This branch holds the tool that keeps the `kickpi-*` branches; they hold only KickPi's files.
 
-Each Monday a GitHub Actions workflow checks KickPi's OneDrive for a newer rk356x Linux SDK. A new
+Each day a GitHub Actions workflow checks KickPi's OneDrive for a newer rk356x Linux SDK. A new
 one becomes a branch `kickpi-<release>`:
 
 - each SDK commit touching the SWT6621S driver or firmware, with its author, date and message;

@@ -2,7 +2,7 @@ name: Mirror KickPi's SDK
 
 on:
   schedule:
-    - cron: "23 7 * * 1"
+    - cron: "23 7 * * *"
   workflow_dispatch:
     inputs:
       release:
@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency: mirror
 
@@ -74,3 +75,9 @@ jobs:
           if grep -q '^\[kickpi\]' "$conf" && ! cmp -s "$conf" "$RUNNER_TEMP/rclone.conf.before"; then
             gh secret set RCLONE_CONFIG --repo "$GITHUB_REPOSITORY" < "$conf"
           fi
+
+      - name: Keep the schedule on, as GitHub stops it after 60 quiet days
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/mirror.yml/enable"
