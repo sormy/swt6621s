@@ -1,0 +1,80 @@
+name: Mirror KickPi's SDK
+
+on:
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: An SDK release, not the newest
+      base:
+        description: Import after this mirror commit
+        default: HEAD
+      push:
+        description: Push the branch
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency: mirror
+
+env:
+  RCLONE_VERSION: v1.76.1
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test
+        run: python3 -m unittest test_mirror
+
+      - name: Free disk for the SDK's git data
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          df -h /
+
+      - name: Install rclone
+        run: |
+          zip=rclone-$RCLONE_VERSION-linux-amd64.zip
+          curl -sSfLO https://downloads.rclone.org/$RCLONE_VERSION/$zip
+          curl -sSfL https://downloads.rclone.org/$RCLONE_VERSION/SHA256SUMS | grep " $zip\$" | sha256sum -c
+          unzip -q -j $zip '*/rclone' -d "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Configure rclone and git
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONFIG }}
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ~/.config/rclone
+          printf '%s\n' "$RCLONE_CONF" > ~/.config/rclone/rclone.conf
+          cp ~/.config/rclone/rclone.conf "$RUNNER_TEMP/rclone.conf.before"
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global url."https://x-access-token:$TOKEN@github.com/".insteadOf https://github.com/
+
+      - name: Mirror
+        env:
+          RELEASE: ${{ inputs.release }}
+          BASE: ${{ inputs.base || 'HEAD' }}
+          PUSH: ${{ inputs.push != false }}
+        run: |
+          args=(--base "$BASE")
+          [ -n "$RELEASE" ] && args+=(--release "$RELEASE")
+          [ "$PUSH" = true ] || args+=(--no-push)
+          python3 mirror.py "${args[@]}"
+
+      - name: Keep OneDrive's renewed token
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_TOKEN }}
+        run: |
+          conf=~/.config/rclone/rclone.conf
+          if grep -q '^\[kickpi\]' "$conf" && ! cmp -s "$conf" "$RUNNER_TEMP/rclone.conf.before"; then
+            gh secret set RCLONE_CONFIG --repo "$GITHUB_REPOSITORY" < "$conf"
+          fi
